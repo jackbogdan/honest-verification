@@ -1,0 +1,69 @@
+name: Formal Verification (Lean 4)
+
+# Triggered whenever formal specs, Lean scripts, OR any bound TypeScript file
+# listed in formal/bindings.json changes. Never relies on formal/** alone.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'formal/**'
+      - 'src/state-machine.ts'
+      - 'src/policy.ts'
+      - 'scripts/lean-check.mjs'
+      - 'tests/conformance/**'
+      - '.github/workflows/formal-verify.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'formal/**'
+      - 'src/state-machine.ts'
+      - 'src/policy.ts'
+      - 'scripts/lean-check.mjs'
+      - 'tests/conformance/**'
+      - '.github/workflows/formal-verify.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: formal-verify-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lean-verify:
+    name: Lean 4.36 proofs, kernel axioms, BFS & conformance sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18'
+      - name: Cache elan Lean toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            !~/.elan/tmp
+          key: elan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('formal/lean-toolchain') }}
+      - name: Cache Lake build artifacts
+        uses: actions/cache@v4
+        with:
+          path: formal/.lake
+          key: lake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml', 'formal/**/*.lean') }}
+          restore-keys: |
+            lake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('formal/lean-toolchain', 'formal/lakefile.toml') }}-
+      - name: Install elan + pinned Lean 4 toolchain if cache miss
+        run: |
+          if [ ! -x "$HOME/.elan/bin/lake" ]; then
+            TOOLCHAIN="$(cat formal/lean-toolchain | tr -d '[:space:]')"
+            curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+              | sh -s -- -y --default-toolchain "$TOOLCHAIN"
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build Lean 4 proofs, audit 0 sorry & axioms, run BFS, check vector freshness
+        run: npm run lean:check
+      - name: Replay exported Lean vectors against production TypeScript (zero mocks)
+        run: npm run test:conformance

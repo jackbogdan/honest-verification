@@ -1,0 +1,22 @@
+{
+  "schema": "honest-verification.bindings.v1",
+  "libraries": [
+    {
+      "name": "JobLeaseFormal",
+      "leanRoot": "formal/JobLeaseFormal.lean",
+      "leanSources": [
+        "formal/JobLeaseFormal/Model.lean",
+        "formal/JobLeaseFormal/Theorems.lean",
+        "formal/JobLeaseFormal/AuditGaps.lean",
+        "formal/JobLeaseFormal/Conformance.lean"
+      ],
+      "boundSources": [
+        "src/state-machine.ts",
+        "src/policy.ts"
+      ],
+      "vectorsFile": "formal/vectors/job-lease.json",
+      "conformanceTest": "tests/conformance/job-lease.conformance.test.ts",
+      "boundedAuditExpr": "JobLeaseFormal.runBoundedAudit"
+    }
+  ]
+}

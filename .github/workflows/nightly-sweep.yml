@@ -1,0 +1,49 @@
+name: Nightly Full Sweep
+
+# Runs every gate on main once a day so targeted PR routing can never hide a blind spot:
+# content-based census, pure unit tests, clean Lean 4 build + strict axiom audit + vector freshness,
+# zero-mock Lean conformance replay, and the full Tier 1 real E2E suite.
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-sweep
+  cancel-in-progress: false
+
+jobs:
+  full-sweep:
+    name: Full verification sweep on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18'
+      - name: Cache elan Lean toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            !~/.elan/tmp
+          key: elan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('formal/lean-toolchain') }}
+      - name: Install elan + pinned Lean 4 toolchain if cache miss
+        run: |
+          if [ ! -x "$HOME/.elan/bin/lake" ]; then
+            TOOLCHAIN="$(cat formal/lean-toolchain | tr -d '[:space:]')"
+            curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+              | sh -s -- -y --default-toolchain "$TOOLCHAIN"
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Clean Lean 4 build + 0 sorry + kernel axiom audit + vector freshness
+        run: node scripts/lean-check.mjs --clean --check-vectors
+      - name: Run full Node verification suite (census + unit + conformance + real E2E)
+        run: npm run verify:all

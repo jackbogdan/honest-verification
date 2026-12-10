@@ -1,0 +1,10 @@
+name = "job_lease_formal"
+version = "0.1.0"
+defaultTargets = ["JobLeaseFormal", "export-vectors"]
+
+[[lean_lib]]
+name = "JobLeaseFormal"
+
+[[lean_exe]]
+name = "export-vectors"
+root = "JobLeaseFormal.Conformance"

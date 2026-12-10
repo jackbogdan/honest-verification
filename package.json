@@ -1,0 +1,24 @@
+{
+  "name": "honest-verification",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Reference architecture for honest software verification: E2E-first (~99%), mechanically-bound pure Lean 4, minimal census-enforced pure unit testing (~1%), and targeted CI/CD.",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "npm run census && npm run test:unit && npm run test:conformance && npm run test:e2e",
+    "test:unit": "node --test tests/unit/*.test.ts",
+    "test:conformance": "node --test tests/conformance/*.test.ts",
+    "test:e2e": "node --test tests/e2e/*.test.ts",
+    "census": "node scripts/test-census.mjs",
+    "census:demo": "node scripts/test-census.mjs --path examples/bad-mocked-unit.test.ts",
+    "lean:check": "node scripts/lean-check.mjs --check-vectors",
+    "lean:export-vectors": "node scripts/lean-check.mjs --export-vectors",
+    "verify": "node scripts/verify.mjs",
+    "verify:all": "node scripts/verify.mjs --all"
+  }
+}

@@ -1,0 +1,46 @@
+name: PR Verify (Targeted + Blocking Test Census)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-verify-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test-census:
+    name: Test census (blocks merge)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18'
+      - name: Run content-based unit test purity census
+        run: npm run census
+
+  targeted-verify:
+    name: Targeted verify (unit, Lean conformance, real E2E)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18'
+      - name: Run targeted verification plan
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node scripts/verify.mjs --base "origin/${{ github.base_ref }}"
+          else
+            npm run verify:all
+          fi
