@@ -23,11 +23,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.18'
-      - name: Run content-based unit test purity census
+      - name: Run content-based unit & simulation test census
         run: npm run census
 
   targeted-verify:
-    name: Targeted verify (unit, Lean conformance, real E2E)
+    name: Targeted verify (unit/PBT, Lean conformance, deterministic sim, real E2E)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
