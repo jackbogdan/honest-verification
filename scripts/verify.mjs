@@ -3,8 +3,8 @@
  * Targeted changed-file verification router (`verify`).
  *
  * Reads `formal/bindings.json` so edits to formally-bound TypeScript files
- * automatically trigger zero-mock Lean conformance replay locally (no Lean install needed)
- * and schedule the full Lean proof gate when Lean is available or in CI.
+ * automatically trigger zero-mock Lean conformance replay locally (no Lean install needed),
+ * Tier 1.5 deterministic simulation, Tier 1 real E2E, and the Lean proof gate when available.
  *
  * Fails closed: executable changes that match zero checks fail instead of passing 0/0.
  */
@@ -19,6 +19,21 @@ const BINDINGS_FILE = path.join(REPO_ROOT, 'formal', 'bindings.json');
 
 const PROSE_ONLY_RE = /^(?:README\.md|LICENSE|\.gitignore|docs\/.*\.md)$/;
 const EXECUTABLE_RE = /\.(?:[cm]?[jt]sx?|lean|ya?ml)$|^package\.json$|^formal\/bindings\.json$/;
+
+function listTestFiles(relDir, pattern = /\.test\.ts$/) {
+  const fullDir = path.join(REPO_ROOT, relDir);
+  if (!fs.existsSync(fullDir)) return [];
+  const results = [];
+  for (const entry of fs.readdirSync(fullDir, { withFileTypes: true })) {
+    const rel = path.posix.join(relDir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...listTestFiles(rel, pattern));
+    } else if (entry.isFile() && pattern.test(entry.name)) {
+      results.push(rel);
+    }
+  }
+  return results.sort();
+}
 
 function detectChangedFiles(baseRef) {
   try {
@@ -39,7 +54,7 @@ export function planVerification(changedFiles, { all = false, leanAvailable = fa
   const boundSources = new Set(bindings.libraries.flatMap((lib) => lib.boundSources));
 
   if (all) {
-    const gates = ['census', 'unit', 'conformance', 'e2e'];
+    const gates = ['census', 'unit', 'conformance', 'sim', 'e2e'];
     if (leanAvailable) gates.push('lean');
     return { gates, advisories: leanAvailable ? [] : ['Lean not installed locally; CI formal-verify will run Lean proofs.'], unmappedExecutable: [] };
   }
@@ -56,6 +71,7 @@ export function planVerification(changedFiles, { all = false, leanAvailable = fa
 
     if (boundSources.has(file)) {
       gates.add('conformance');
+      gates.add('sim');
       gates.add('e2e');
       if (leanAvailable) gates.add('lean');
       else advisories.push(`${file} is bound in formal/bindings.json -> conformance replay runs locally; CI formal-verify verifies Lean proofs.`);
@@ -73,11 +89,27 @@ export function planVerification(changedFiles, { all = false, leanAvailable = fa
       gates.add('census');
       gates.add('unit');
       gates.add('e2e');
+      if (file === 'src/lease-token.ts') gates.add('sim');
       matched = true;
     }
 
-    if (file === 'src/server.ts' || file.startsWith('tests/e2e/')) {
+    if (file === 'src/server.ts') {
+      gates.add('sim');
       gates.add('e2e');
+      matched = true;
+    }
+
+    if (file.startsWith('tests/e2e/')) {
+      gates.add('e2e');
+      matched = true;
+    }
+
+    if (file.startsWith('tests/sim/')) {
+      gates.add('census');
+      gates.add('sim');
+      if (file.startsWith('tests/sim/lib/')) {
+        gates.add('unit');
+      }
       matched = true;
     }
 
@@ -90,6 +122,7 @@ export function planVerification(changedFiles, { all = false, leanAvailable = fa
       gates.add('census');
       gates.add('unit');
       gates.add('conformance');
+      gates.add('sim');
       gates.add('e2e');
       matched = true;
     }
@@ -99,7 +132,7 @@ export function planVerification(changedFiles, { all = false, leanAvailable = fa
     }
   }
 
-  const order = ['census', 'unit', 'conformance', 'e2e', 'lean'];
+  const order = ['census', 'unit', 'conformance', 'sim', 'e2e', 'lean'];
   return {
     gates: order.filter((g) => gates.has(g)),
     advisories: [...new Set(advisories)],
@@ -107,13 +140,16 @@ export function planVerification(changedFiles, { all = false, leanAvailable = fa
   };
 }
 
-const GATE_COMMANDS = {
-  census: ['node', ['scripts/test-census.mjs']],
-  unit: ['node', ['--test', 'tests/unit/lease-token.test.ts']],
-  conformance: ['node', ['--test', 'tests/conformance/job-lease.conformance.test.ts']],
-  e2e: ['node', ['--test', 'tests/e2e/job-api.e2e.test.ts']],
-  lean: ['node', ['scripts/lean-check.mjs', '--check-vectors']],
-};
+function getGateCommands() {
+  return {
+    census: ['node', ['scripts/test-census.mjs']],
+    unit: ['node', ['--test', ...listTestFiles('tests/unit')]],
+    conformance: ['node', ['--test', ...listTestFiles('tests/conformance')]],
+    sim: ['node', ['--test', ...listTestFiles('tests/sim', /\.sim\.test\.ts$/)]],
+    e2e: ['node', ['--test', ...listTestFiles('tests/e2e')]],
+    lean: ['node', ['scripts/lean-check.mjs', '--check-vectors']],
+  };
+}
 
 function main() {
   const args = process.argv.slice(2);
@@ -153,9 +189,10 @@ function main() {
     process.exit(0);
   }
 
+  const gateCommands = getGateCommands();
   let passed = 0;
   for (const gate of plan.gates) {
-    const [cmd, cmdArgs] = GATE_COMMANDS[gate];
+    const [cmd, cmdArgs] = gateCommands[gate];
     console.log(`\n--- gate: ${gate} ---`);
     const res = spawnSync(cmd, cmdArgs, { cwd: REPO_ROOT, env: envWithElan(), stdio: 'inherit' });
     if (res.status !== 0) {

@@ -4,18 +4,19 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "Reference architecture for honest software verification: E2E-first (~99%), mechanically-bound pure Lean 4, minimal census-enforced pure unit testing (~1%), and targeted CI/CD.",
+  "description": "Reference architecture for honest software verification: Tier 1 real E2E, Tier 1.5 deterministic simulation, Tier 2 mechanically-bound pure Lean 4, Tier 3 census-enforced pure unit + shrinking PBT, and targeted CI/CD.",
   "engines": {
     "node": ">=22.18.0"
   },
   "scripts": {
     "start": "node src/server.ts",
-    "test": "npm run census && npm run test:unit && npm run test:conformance && npm run test:e2e",
+    "test": "npm run census && npm run test:unit && npm run test:conformance && npm run test:sim && npm run test:e2e",
     "test:unit": "node --test tests/unit/*.test.ts",
     "test:conformance": "node --test tests/conformance/*.test.ts",
+    "test:sim": "node --test tests/sim/*.sim.test.ts",
     "test:e2e": "node --test tests/e2e/*.test.ts",
     "census": "node scripts/test-census.mjs",
-    "census:demo": "node scripts/test-census.mjs --path examples/bad-mocked-unit.test.ts",
+    "census:demo": "node scripts/test-census.mjs --path examples/bad-mocked-unit.test.ts --path examples/bad-mocked.sim.test.ts",
     "lean:check": "node scripts/lean-check.mjs --check-vectors",
     "lean:export-vectors": "node scripts/lean-check.mjs --export-vectors",
     "verify": "node scripts/verify.mjs",

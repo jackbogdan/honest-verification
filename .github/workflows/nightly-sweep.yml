@@ -1,8 +1,9 @@
 name: Nightly Full Sweep
 
 # Runs every gate on main once a day so targeted PR routing can never hide a blind spot:
-# content-based census, pure unit tests, clean Lean 4 build + strict axiom audit + vector freshness,
-# zero-mock Lean conformance replay, and the full Tier 1 real E2E suite.
+# content-based census, pure unit + shrinking PBT tests, clean Lean 4 build + strict axiom
+# audit + vector freshness, zero-mock Lean conformance replay, Tier 1.5 deterministic
+# simulation, and the full Tier 1 real E2E suite.
 
 on:
   schedule:
@@ -45,5 +46,5 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: Clean Lean 4 build + 0 sorry + kernel axiom audit + vector freshness
         run: node scripts/lean-check.mjs --clean --check-vectors
-      - name: Run full Node verification suite (census + unit + conformance + real E2E)
+      - name: Run full Node verification suite (census + unit/PBT + conformance + sim + real E2E)
         run: npm run verify:all
